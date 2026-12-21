@@ -37,7 +37,7 @@ Seule la clé publique est présente dans ce dépôt et sur OSC.
 Après installation d'essai et redémarrage réussi sur OSC :
 
 ```sh
-update-boot.sh attest --bundle /var/lib/trinity/osc-boot/downloads/kernel-7.3.10-0-lts-r1 \
+update-boot.sh attest --bundle /var/lib/trinity/osc-boot/downloads/kernel-osc-r50-aarch64-7.3.10-0-lts-r1 \
   --output /var/lib/trinity/osc-boot/receipt.json
 ```
 
