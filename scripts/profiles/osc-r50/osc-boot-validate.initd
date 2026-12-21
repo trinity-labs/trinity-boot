@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+description="Validate candidate OSC kernel or acknowledge automatic eMMC rollback"
+depend() {
+    need localmount sshd bluetooth
+    after networking
+    before osc-r50-boot-success
+}
+start() {
+    ebegin "Checking OSC boot generation"
+    /usr/local/bin/update-boot.sh validate
+    eend $?
+}
