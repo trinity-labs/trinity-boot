@@ -95,6 +95,62 @@ class ReleaseTests(unittest.TestCase):
         for forbidden in ('livi-display', 'livi-audio', 'livi-engine', 'livi-ui', 'watchdog'):
             self.assertNotIn(forbidden, deps)
 
+    def test_retirement_keeps_both_referenced_generations(self):
+        boot, state = self.root/'boot', self.root/'state'
+        (boot/'extlinux').mkdir(parents=True)
+        state.mkdir()
+        generations = [boot/'boot/releases'/(u.PREFIX + f'7.3.10-0-lts-r{i}') for i in range(3)]
+        for directory in generations:
+            directory.mkdir(parents=True)
+            for name in u.FILES:
+                (directory/name).write_text(name)
+        for name in u.FILES:
+            (boot/'boot'/name).write_text('legacy-' + name)
+        def config(directory):
+            d = '/' + directory.relative_to(boot).as_posix()
+            return f'DEFAULT alpine\nLABEL alpine\n LINUX {d}/Image\n INITRD {d}/initramfs-alpine-data\n FDT {d}/osc-r50.dtb\n APPEND modloop={d}/modloop-lts\n'
+        (boot/'extlinux/extlinux.conf').write_text(config(generations[2]))
+        (boot/'extlinux/previous.conf').write_text(config(generations[1]))
+        with patch.object(u, 'BOOT', boot), patch.object(u, 'STATE', state), \
+             patch.object(u, 'writable', side_effect=lambda p: contextlib.nullcontext()):
+            u.retire_obsolete()
+        self.assertFalse(generations[0].exists())
+        for directory in generations[1:]:
+            self.assertTrue(all((directory/n).exists() for n in u.FILES))
+        for name in u.FILES:
+            self.assertFalse((boot/'boot'/name).exists())
+            self.assertEqual((state/'legacy-boot-backup'/name).read_text(), 'legacy-' + name)
+
+    def test_discovery_uses_arm_refs_skips_drafts_and_sorts_numerically(self):
+        state = self.root/'state'
+        state.mkdir()
+        seen = []
+        chosen = u.PREFIX + '7.3.10-0-lts-r10'
+        data = dict(self.data, tag=chosen, revision=10)
+        def fetch(url, dest, limit, expected=None):
+            seen.append(url)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if '/git/matching-refs/' in url:
+                payload = [dict(ref='refs/tags/'+u.PREFIX+'7.3.10-0-lts-r'+str(i)) for i in (2, 10, 11)]
+            elif '/releases/tags/' in url:
+                payload = dict(tag_name=url.rsplit('/',1)[1], draft=url.endswith('-r11'), prerelease=False)
+            elif url.endswith('manifest.json'):
+                payload = data
+            else:
+                dest.write_bytes(b'placeholder')
+                return
+            dest.write_text(json.dumps(payload))
+        original_read = Path.read_text
+        def read(p, *a, **k):
+            return '3.25.1' if str(p) == '/etc/alpine-release' else original_read(p, *a, **k)
+        with patch.object(u, 'STATE', state), patch.object(u, 'fetch', fetch), \
+             patch.object(u, 'manifest', return_value=data), patch.object(Path, 'read_text', read):
+            directory, actual = u.remote_bundle()
+        self.assertEqual(directory.name, chosen)
+        self.assertEqual(actual, data)
+        self.assertFalse(any('/releases?' in url or 'dom0' in url for url in seen))
+        self.assertFalse(any('/releases/download/' in url and '-r11/' in url for url in seen))
+
     def test_failed_copy_keeps_old_selector(self):
         boot, state = self.root/'boot', self.root/'state'
         (boot/'extlinux').mkdir(parents=True)

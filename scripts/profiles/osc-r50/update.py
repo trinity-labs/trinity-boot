@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import urllib.error
 
 REPO = "trinity-labs/trinity-boot"
 PREFIX = "kernel-osc-r50-aarch64-"
@@ -218,15 +219,30 @@ def fetch(url, dest, limit, expected=None):
 
 
 def remote_bundle():
-    index = STATE / "releases.json"
-    fetch(f"https://api.github.com/repos/{REPO}/releases?per_page=100", index, 4 * 1024**2)
-    releases = [r for r in json.loads(index.read_text()) if not r["draft"] and not r["prerelease"]
-                and r["tag_name"].startswith(PREFIX)]
-    require(releases, "No published OSC ARM release")
-    for release in sorted(releases, key=lambda x: x["published_at"], reverse=True):
-        tag = release["tag_name"]
-        require(re.fullmatch(re.escape(PREFIX) + r"[0-9.]+-[0-9]+-lts-r[0-9]+", tag), "Invalid tag")
+    # Xen releases contain thousands of APK assets. Ask only for OSC tag refs,
+    # then fetch the small metadata record of the selected ARM release.
+    index = STATE / "tags.json"
+    fetch(f"https://api.github.com/repos/{REPO}/git/matching-refs/tags/{PREFIX}", index, 1024**2)
+    tags = []
+    for ref in json.loads(index.read_text()):
+        tag = ref['ref'].removeprefix('refs/tags/')
+        match = re.fullmatch(re.escape(PREFIX) + r"([0-9]+)\.([0-9]+)\.([0-9]+)-([0-9]+)-lts-r([0-9]+)", tag)
+        if match:
+            tags.append((tuple(map(int, match.groups())), tag))
+    require(tags, "No OSC ARM release tag")
+    for _, tag in sorted(tags, reverse=True):
         directory = STATE / "downloads" / tag
+        release_file = directory / 'release.json'
+        try:
+            fetch(f'https://api.github.com/repos/{REPO}/releases/tags/{tag}', release_file, 65536)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                continue  # A tag can exist before its release is published.
+            raise
+        release = json.loads(release_file.read_text())
+        if release['draft'] or release['prerelease']:
+            continue
+        require(release['tag_name'] == tag, 'Release/tag mismatch')
         url = f"https://github.com/{REPO}/releases/download/{tag}/"
         fetch(url + "manifest.json", directory / "manifest.json", 32768)
         fetch(url + "manifest.sig", directory / "manifest.sig", 256)
