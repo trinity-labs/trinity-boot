@@ -10,6 +10,8 @@ out="$base/build-emmc-rollback"
 cd "$base/sources/u-boot"
 make O="$out" radxa-zero-3-rk3566_defconfig
 recovery="setenv dfu_alt_info 'kernel ram 0x02000000 0x08000000;dtb ram 0x12000000 0x00100000;initramfs ram 0x20000000 0x10000000'; dfu 0 ram 0"
+# U-Boot, not the build shell, must expand this address.
+# shellcheck disable=SC2016
 previous='sysboot mmc 0:1 any ${pxefile_addr_r} /extlinux/previous.conf'
 boot="bootmeth order extlinux; setenv boot_targets mmc0; bootflow scan -lb; $previous; setenv boot_targets mmc1; bootflow scan -lb; $recovery"
 alt="$previous; bootmeth order extlinux; setenv boot_targets mmc1; bootflow scan -lb; $recovery"
