@@ -11,6 +11,22 @@ chargeur ou ne formate un disque pendant une mise à jour normale.
 
 ### ARM : préparation et publication sur LABS
 
+Depuis le 26 décembre, LABS exécute `update-kernel.sh --arch aarch64 prepare`
+à 03 h 15 (heure locale). Cette étape suit linux-lts 7.3 sur Alpine 3.25,
+récupère les APK ARM signés et reconstruit les cinq modules externes.
+Elle exige dans le répertoire OSC de LABS la référence 7.3.10 sous
+`source/` et sous `toolchain/` le DTB Alpine de référence `base.dtb`,
+les sources adaptées `aic8800/` et `usb-network/` et le système de compilation
+`host/` avec GCC aarch64-none-elf. Un changement du DTB amont arrête la préparation.
+Le résultat signé attend un essai matériel avant publication.
+
+Pour la première carte, transférer le répertoire signé sur DATA, puis lancer
+`update-boot.sh check --bundle CHEMIN` et `update-boot.sh apply --bundle CHEMIN`.
+Après redémarrage et validation, produire le reçu et publier comme indiqué
+ci-dessous. À 05 h 15 (heure locale), OSC contrôle les publications sans
+déclencher de redémarrage. Le 7.3.11 a été construit par étapes sur LABS
+et validé sur OSC avec le 7.3.10 en secours.
+
 ```sh
 update-kernel.sh --arch aarch64 build \
   --from-boot /mnt/DATA-LABS/trinity-kernel/osc-r50/source \
